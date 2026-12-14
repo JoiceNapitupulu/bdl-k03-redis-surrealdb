@@ -1,6 +1,6 @@
 services:
   redis:
-    image: redis:8
+    image: redis:8.12.2
     container_name: redis-bench
     profiles: ["redis"]
     ports:
