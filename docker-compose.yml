@@ -13,5 +13,22 @@ services:
           cpus: "2.0"
           memory: 4G
 
+  surrealdb:
+    image: surrealdb/surrealdb:v4.1.0
+    container_name: surrealdb-bench
+    profiles: ["surrealdb"]
+    user: "root"
+    ports:
+      - "8000:8000"
+    volumes:
+      - surreal_data:/data
+    command: start --log info --user root --pass root surrealkv:/data/bench.db
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+
 volumes:
   redis_data:
+  surreal_data:
