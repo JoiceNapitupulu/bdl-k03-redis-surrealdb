@@ -1,0 +1,17 @@
+services:
+  redis:
+    image: redis:8
+    container_name: redis-bench
+    profiles: ["redis"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+
+volumes:
+  redis_data:
