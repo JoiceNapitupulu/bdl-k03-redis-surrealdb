@@ -26,8 +26,13 @@ N_DOCS = int(os.environ.get("N_DOCS", 100_000))
 BATCH = int(os.environ.get("BATCH", 100))  # 1000 ditolak server (413)
 EF = 100
 TOPK = 10
+WARMUP_READ = 50
 WARMUP_FILTER = 10
+WARMUP_VECTOR = 5
 RUNS_FILTER = 200
+
+# Indeks yang dibuat di dalam waktu bulk_insert_100k (setara FT.CREATE di Redis)
+INDEX_NAMES = ["idx_embedding", "idx_faculty", "idx_year", "idx_category"]
 
 FILTER_Q = (
     "SELECT category, count() AS n, math::mean(view_count) AS avg_views "
@@ -62,19 +67,24 @@ def sql(q, timeout=600):
     return out
 
 
-def wait_for_indexing(timeout=3600):
-    # Sama dengan cek Joice: status 'ready' dan compacting false
+def wait_for_indexing(names, timeout=3600):
+    # Tunggu semua indeks siap. Untuk indeks HNSW dicek status, compacting,
+    # active, queued, dan pending. Indeks biasa tanpa field 'building' dianggap siap.
     t0 = time.perf_counter()
-    while True:
-        out = sql("INFO FOR INDEX idx_embedding ON document;")
-        b = out[0]["result"]["building"]
-        if (b.get("status") == "ready" and not b.get("compacting")
+    for name in names:
+        while True:
+            out = sql(f"INFO FOR INDEX {name} ON document;")
+            b = out[0]["result"].get("building")
+            if b is None or (
+                b.get("status") == "ready" and not b.get("compacting")
                 and not b.get("active") and not b.get("queued")
-                and b.get("pending", 0) == 0):
-            return time.perf_counter() - t0
-        if time.perf_counter() - t0 > timeout:
-            raise RuntimeError(f"Indexing belum selesai setelah {timeout}s: {b}")
-        time.sleep(0.5)
+                and b.get("pending", 0) == 0
+            ):
+                break
+            if time.perf_counter() - t0 > timeout:
+                raise RuntimeError(f"Indexing {name} belum selesai setelah {timeout}s: {b}")
+            time.sleep(0.5)
+    return time.perf_counter() - t0
 
 
 def stats(times_ms):
@@ -145,10 +155,13 @@ def main():
     # Reset tabel (di luar pengukuran, sama seperti flushall di Redis)
     sql("REMOVE TABLE IF EXISTS document; DEFINE TABLE document;")
 
-    # 1. Pembuatan indeks + bulk insert + tunggu HNSW siap (sama dengan Redis)
+    # 1. Pembuatan indeks + bulk insert + tunggu semua indeks siap (sama dengan Redis)
     t0 = time.perf_counter()
     sql("DEFINE INDEX idx_embedding ON document FIELDS embedding HNSW "
         "DIMENSION 128 DIST COSINE TYPE F32 EFC 200 M 16;")
+    sql("DEFINE INDEX idx_faculty ON document FIELDS faculty;")
+    sql("DEFINE INDEX idx_year ON document FIELDS year;")
+    sql("DEFINE INDEX idx_category ON document FIELDS category;")
     total_batches = (len(docs) + BATCH - 1) // BATCH
     for bi, i in enumerate(range(0, len(docs), BATCH), start=1):
         tb = time.perf_counter()
@@ -159,19 +172,21 @@ def main():
             print(f"  insert batch {bi}/{total_batches} "
                   f"({time.perf_counter() - tb:.2f}s/batch)", flush=True)
     insert_sec = time.perf_counter() - t0
-    print(f"  insert selesai dalam {insert_sec:.2f}s, menunggu indeks HNSW...", flush=True)
-    wait_for_indexing()
+    print(f"  insert selesai dalam {insert_sec:.2f}s, menunggu indeks...", flush=True)
+    wait_for_indexing(INDEX_NAMES)
     bulk_sec = time.perf_counter() - t0
-    print(f"  indeks HNSW siap, total bulk+indexing {bulk_sec:.2f}s", flush=True)
+    print(f"  semua indeks siap, total bulk+indexing {bulk_sec:.2f}s", flush=True)
 
-    # 2. Read by ID (1.000 ID)
+    # 2. Read by ID (warm-up 50x, lalu 1.000 ID)
+    for rid in samples["read_ids"][:WARMUP_READ]:
+        sql(f"SELECT * FROM document:{rid};")
     read_times = []
     for rid in samples["read_ids"][:1000]:
         t = time.perf_counter()
         sql(f"SELECT * FROM document:{rid};")
         read_times.append((time.perf_counter() - t) * 1000)
 
-    # 3. Filter & agregasi (warm-up, lalu 200 kali)
+    # 3. Filter & agregasi (warm-up 10x, lalu 200 kali)
     for _ in range(WARMUP_FILTER):
         sql(FILTER_Q)
     filter_times = []
@@ -187,7 +202,9 @@ def main():
         sql(f"UPDATE document:{rid} SET view_count += 1;")
         update_times.append((time.perf_counter() - t) * 1000)
 
-    # 5. Vector top-10 + recall
+    # 5. Vector top-10 + recall (warm-up 5x, lalu 100 query)
+    for q in queries[:WARMUP_VECTOR]:
+        sql(f"SELECT id FROM document WHERE embedding <|{TOPK},{EF}|> {json.dumps([float(x) for x in q])};")
     vec_times, recalls = [], []
     for i, q in enumerate(queries):
         qlit = json.dumps([float(x) for x in q])
