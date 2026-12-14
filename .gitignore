@@ -5,3 +5,6 @@ data/*.jsonl
 data/*.parquet
 data/*.npy
 .DS_Store
+data/*.jsonl
+data/*.npy
+data/*.json
