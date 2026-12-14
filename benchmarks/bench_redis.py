@@ -257,12 +257,37 @@ def bench_vector_search(
     return stats
 
 
-def measure_resources(r: redis.Redis) -> dict:
-    mem_info = r.info("memory")
-    used_memory_mb = mem_info["used_memory"] / (1024.0 * 1024.0)
+def docker_mem_mb(container_name: str) -> float:
+    """Ambil penggunaan RAM kontainer lewat `docker stats` (MiB/MB) agar setara dengan SurrealDB."""
+    out = subprocess.check_output(
+        ["docker", "stats", container_name, "--no-stream", "--format", "{{.MemUsage}}"],
+        stderr=subprocess.DEVNULL,
+        text=True,
+    ).split("/")[0].strip()
 
+    units = [
+        ("GiB", 1024.0),
+        ("MiB", 1.0),
+        ("KiB", 1.0 / 1024.0),
+        ("GB", 1000.0 * 1000.0 * 1000.0 / (1024.0 * 1024.0)),
+        ("MB", 1000.0 * 1000.0 / (1024.0 * 1024.0)),
+        ("kB", 1000.0 / (1024.0 * 1024.0)),
+        ("B", 1.0 / (1024.0 * 1024.0)),
+    ]
+    for unit, factor in units:
+        if out.endswith(unit):
+            return round(float(out[: -len(unit)].strip()) * factor, 2)
+    raise ValueError(f"Format memori docker stats tidak dikenali: {out}")
+
+
+def measure_resources(r: redis.Redis) -> dict:
     # Simpan snapshot RDB ke disk agar ukuran penyimpanan terukur akurat
     r.save()
+
+    used_memory_mb = r.info("memory")["used_memory"] / (1024.0 * 1024.0)
+    memory_mb = docker_mem_mb(CONTAINER_NAME)
+    print(f"        -> Redis INFO used_memory: {used_memory_mb:.2f} MB (docker stats: {memory_mb:.2f} MiB)")
+
     storage_mb = 0.0
     try:
         out = subprocess.check_output(
@@ -275,7 +300,7 @@ def measure_resources(r: redis.Redis) -> dict:
         storage_mb = 0.0
 
     return {
-        "memory_mb": round(float(used_memory_mb), 2),
+        "memory_mb": memory_mb,
         "storage_mb": round(float(storage_mb), 2),
     }
 
