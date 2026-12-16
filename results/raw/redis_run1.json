@@ -1,0 +1,40 @@
+{
+  "database": "redis",
+  "version": "8.12.2",
+  "run_id": 1,
+  "metrics": {
+    "bulk_insert_100k": {
+      "total_sec": 106.296,
+      "throughput_ops_sec": 940.77
+    },
+    "read_by_key_1k": {
+      "throughput_ops_sec": 1205.01,
+      "mean_ms": 0.8299,
+      "p95_ms": 1.282,
+      "p99_ms": 1.5119
+    },
+    "filter_aggregation": {
+      "throughput_ops_sec": 32.79,
+      "mean_ms": 30.4944,
+      "p95_ms": 38.8926,
+      "p99_ms": 44.7436
+    },
+    "update_1k": {
+      "throughput_ops_sec": 1263.49,
+      "mean_ms": 0.7915,
+      "p95_ms": 1.117,
+      "p99_ms": 1.485
+    },
+    "vector_search_top10": {
+      "throughput_ops_sec": 477.41,
+      "mean_ms": 2.0947,
+      "p95_ms": 3.0898,
+      "p99_ms": 4.0147,
+      "recall_at_10": 0.66
+    }
+  },
+  "resources": {
+    "memory_mb": 304.3,
+    "storage_mb": 81.21
+  }
+}
