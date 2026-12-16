@@ -1,0 +1,40 @@
+{
+  "database": "surrealdb",
+  "version": "v4.1.0",
+  "run_id": 1,
+  "metrics": {
+    "bulk_insert_100k": {
+      "total_sec": 273.27,
+      "throughput_ops_sec": 365.94
+    },
+    "read_by_key_1k": {
+      "throughput_ops_sec": 18.26,
+      "mean_ms": 54.762,
+      "p95_ms": 70.019,
+      "p99_ms": 74.031
+    },
+    "filter_aggregation": {
+      "throughput_ops_sec": 6.13,
+      "mean_ms": 163.121,
+      "p95_ms": 191.653,
+      "p99_ms": 228.842
+    },
+    "update_1k": {
+      "throughput_ops_sec": 12.2,
+      "mean_ms": 81.968,
+      "p95_ms": 80.778,
+      "p99_ms": 104.843
+    },
+    "vector_search_top10": {
+      "throughput_ops_sec": 18.06,
+      "mean_ms": 55.373,
+      "p95_ms": 70.492,
+      "p99_ms": 73.505,
+      "recall_at_10": 0.702
+    }
+  },
+  "resources": {
+    "memory_mb": 344.0,
+    "storage_mb": 289.0
+  }
+}
